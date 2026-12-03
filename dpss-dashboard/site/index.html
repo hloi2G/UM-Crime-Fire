@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>U-M Campus Incident Log</title>
+<meta name="description" content="Incidents in the University of Michigan DPSS Daily Crime and Fire Log, updated daily: counts by area, offense, time and location, compared with the same period a year earlier.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f3f6f8;
+    --panel: #ffffff;
+    --ink: #1b2732;
+    --ink-2: #4f5d69;
+    --ink-3: #6f7c87;
+    --rule: #dde3e7;
+    --track: #e6edf2;
+    --hover: #f6f9fb;
+    --focus: #1c5cab;
+    --bar: #257de0;
+    --prior: #8b959d;
+    --neutral: #8b959d;
+    /* map settings */
+    --s0: #257de0; --s1: #f47230; --s2: #00b894; --s3: #4f5d69;
+    --road: #dfe4e8; --road2: #b9c1c8; --road1: #959fa8;
+    /* change from last year: fewer (blue) <-> more (red), gray midpoint */
+    --dn3: #1b64be; --dn2: #519ced; --dn1: #b6d5f8; --mid: #c9d0d6; --up1: #f6b3b3; --up2: #ec6b6b; --up3: #c0302f;
+    --font: Arial, Helvetica, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  button, input, select { font-family: inherit; }
+  html { scroll-padding-top: 120px; }
+  body { margin: 0; background: var(--page); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.45; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+  a { color: var(--focus); }
+
+  /* ---------- Header ---------- */
+  header.top { background: var(--panel); border-bottom: 1px solid var(--rule); padding: 26px 0 14px; }
+  .eyebrow { font-size: 13px; color: var(--ink-3); margin: 0 0 4px; }
+  h1 { font-size: 26px; line-height: 1.15; font-weight: 700; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 19px; line-height: 1.2; font-weight: 700; margin: 0 0 4px; }
+  h3 { font-size: 15px; font-weight: 600; margin: 26px 0 6px; }
+  p { margin: 0 0 10px; }
+  .lede { color: var(--ink-2); margin: 0 0 8px; max-width: 760px; }
+  .stamp { font-size: 13.5px; color: var(--ink-2); margin: 0 0 12px; }
+  .stamp b { color: var(--ink); font-weight: 600; }
+  .stale { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 10px; background: #fbeeee; color: #8a2424; font-size: 12.5px; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13.5px; }
+  nav.toc a { color: var(--ink-2); text-decoration: none; }
+  nav.toc a:hover { color: var(--focus); text-decoration: underline; }
+
+  /* ---------- Controls ---------- */
+  .controls { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,0.97); border-bottom: 1px solid var(--rule); padding: 10px 0 8px; box-shadow: 0 1px 4px rgba(27,39,50,0.05); }
+  .ctl-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+  .seg { display: flex; flex-wrap: wrap; gap: 2px; background: var(--track); border-radius: 7px; padding: 2px; }
+  .seg button { font: inherit; font-size: 13.5px; border: 0; background: none; color: var(--ink-2); padding: 4px 10px; border-radius: 5px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(27,39,50,0.15); }
+  label.sel { font-size: 13.5px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+  select { font-size: 13.5px; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 6px; max-width: 220px; }
+  .link { font: inherit; font-size: 13.5px; color: var(--focus); background: none; border: 0; padding: 0; cursor: pointer; }
+  .link:hover { text-decoration: underline; }
+  .range { font-size: 13px; color: var(--ink-3); margin: 6px 0 0; }
+  .range b { color: var(--ink-2); font-weight: 600; }
+
+  /* ---------- Sections ---------- */
+  main { padding: 18px 20px 10px; }
+  section.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 22px 24px 24px; margin-bottom: 16px; }
+  .sub { font-size: 13.5px; color: var(--ink-3); margin: 0 0 14px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--ink-3); }
+
+  /* ---------- At a glance ---------- */
+  .hero { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 40px; margin: 6px 0 18px; }
+  .figure .value { font-size: 52px; line-height: 1; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .figure .label { font-size: 15px; color: var(--ink-2); margin-top: 6px; }
+  .compare { font-size: 15px; color: var(--ink-2); padding-bottom: 4px; }
+  .compare b { color: var(--ink); font-weight: 600; }
+  .delta { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tri { display: inline-block; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; margin-right: 5px; vertical-align: 1px; }
+  .tri.up { border-bottom: 8px solid var(--up3); }
+  .tri.dn { border-top: 8px solid var(--dn3); }
+  .tri.eq { width: 9px; height: 2px; border: 0; background: var(--ink-3); vertical-align: 3px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .tile { all: unset; box-sizing: border-box; display: block; cursor: pointer; border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px 12px; background: var(--panel); }
+  .tile:hover { background: var(--hover); }
+  .tile[aria-pressed="true"] { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
+  .tile .nm { font-size: 13.5px; font-weight: 600; margin-bottom: 8px; }
+  .tile .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .tile .k { font-size: 11.5px; color: var(--ink-3); }
+  .tile .v { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .tile .v.prev { color: var(--ink-2); font-weight: 400; }
+  .tile .chg { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
+  .note { font-size: 13px; color: var(--ink-3); margin: 10px 0 0; }
+
+  /* ---------- Tables ---------- */
+  table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.data th { text-align: left; font-size: 12.5px; font-weight: 600; color: var(--ink-2); padding: 6px 8px; border-bottom: 1px solid var(--ink-3); white-space: nowrap; }
+  table.data td { padding: 5px 8px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+  table.data .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.data tr.grp td { font-weight: 700; background: #f7f9fa; border-top: 1px solid var(--rule); }
+  table.data tr.tot td { font-weight: 700; border-top: 1px solid var(--ink-3); }
+  table.data td.ind { padding-left: 22px; }
+  .raw { display: block; font-size: 11.5px; color: var(--ink-3); }
+  td.barcell { width: 34%; min-width: 120px; }
+  .hbar { height: 12px; border-radius: 0 4px 4px 0; min-width: 2px; }
+  .legend-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; color: var(--ink-2); margin: 0 0 10px; }
+  .ramp { display: inline-flex; gap: 2px; vertical-align: middle; margin: 0 6px; }
+  .ramp i { display: inline-block; width: 16px; height: 10px; }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+  .line-key { display: inline-block; width: 18px; height: 2px; vertical-align: middle; margin-right: 6px; }
+  .scroll { overflow-x: auto; }
+  details.table-view { margin-top: 8px; font-size: 13px; }
+  details.table-view summary { cursor: pointer; color: var(--ink-2); }
+  details.table-view table { margin-top: 6px; max-width: 520px; }
+
+  /* ---------- Charts ---------- */
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  #trend svg { height: 220px; }
+  #monthly svg { height: 170px; }
+  #heat svg { height: 200px; }
+  .axis text { font-size: 11.5px; fill: var(--ink-3); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+
+  /* ---------- Map ---------- */
+  .zoom { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  .zoom button { font: inherit; font-size: 13px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink-2); padding: 3px 10px; border-radius: 14px; cursor: pointer; }
+  .zoom button:hover { background: var(--hover); color: var(--ink); }
+  .mapgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+  #map { position: relative; height: 430px; border: 1px solid var(--rule); border-radius: 6px; background: #fbfcfd; overflow: hidden; touch-action: none; }
+  #map canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  #alabels { position: absolute; inset: 0; pointer-events: none; }
+  .alabel { position: absolute; transform: translate(-50%, 0); font-size: 11.5px; font-weight: 700; color: var(--ink-2); text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; white-space: nowrap; }
+  .mapnote { position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: var(--ink-3); background: rgba(255,255,255,0.85); padding: 1px 5px; border-radius: 3px; }
+  aside#side { border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; height: 430px; overflow-y: auto; font-size: 13.5px; }
+  aside#side h3 { margin: 0 0 4px; font-size: 14.5px; }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--rule); }
+  .row button { all: unset; cursor: pointer; color: var(--focus); }
+  .row button:hover { text-decoration: underline; }
+  .maplegend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-2); margin: 10px 0 0; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px; margin-right: 6px; }
+  .ring { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--s3); vertical-align: -1px; margin-right: 6px; }
+  .seg-key { display: inline-block; width: 18px; height: 4px; border-radius: 2px; background: var(--s2); vertical-align: middle; margin-right: 6px; }
+
+  /* ---------- Entries ---------- */
+  .entries-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  input[type=search] { font-size: 13.5px; border: 1px solid var(--rule); border-radius: 6px; padding: 5px 8px; width: 260px; max-width: 100%; }
+  .inc { padding: 9px 0 10px; border-bottom: 1px solid var(--rule); }
+  .inc .h { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+  .inc .h .o { font-weight: 600; }
+  .inc .m { font-size: 12.5px; color: var(--ink-3); margin: 1px 0 3px; }
+  .inc .t { font-size: 13.5px; color: var(--ink-2); margin: 0; }
+  .more { margin-top: 12px; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  .btn { font: inherit; font-size: 13.5px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+  .btn:hover { background: var(--hover); }
+
+  /* ---------- Notes ---------- */
+  .methods { font-size: 14px; color: var(--ink-2); }
+  .methods h2, .methods h3 { color: var(--ink); }
+  .methods ul { margin: 0 0 10px; padding-left: 20px; }
+  .methods li { margin-bottom: 4px; }
+  .methods details { margin: 6px 0 10px; }
+  .methods summary { cursor: pointer; color: var(--ink); }
+  footer { font-size: 12.5px; color: var(--ink-3); padding: 4px 0 40px; }
+  footer .wrap { padding: 0 40px; }
+
+  .status { padding: 12px 14px; border-radius: 8px; background: #f1f5f8; color: var(--ink-2); font-size: 14px; }
+  .status.error { background: #fbeeee; color: #8a2424; }
+  #tip { position: fixed; pointer-events: none; z-index: 50; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 9px; font-size: 13px; line-height: 1.35; box-shadow: 0 2px 8px rgba(27,39,50,0.12); opacity: 0; max-width: 300px; }
+  button:focus-visible, .tile:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+
+  @media (max-width: 820px) {
+    .controls { position: static; box-shadow: none; }
+    html { scroll-padding-top: 10px; }
+    .mapgrid, .two { grid-template-columns: 1fr; }
+    aside#side { height: auto; max-height: 360px; }
+    #map { height: 360px; }
+    section.card { padding: 18px 16px 20px; }
+    main { padding: 14px 10px 10px; }
+    .figure .value { font-size: 44px; }
+  }
+  @media print { .controls { position: static; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <p class="eyebrow">University of Michigan · Division of Public Safety and Security (DPSS) Daily Crime and Fire Log</p>
+  <h1>U-M Campus Incident Log</h1>
+  <p class="lede">Incidents logged by U-M police, by area, offense, time and location, compared with the same period a year earlier. Updated daily from the public log.</p>
+  <p class="stamp" id="stamp">Loading data…</p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#glance">At a glance</a><a href="#offenses">Offenses</a><a href="#time">Over time</a><a href="#where">Map</a><a href="#outcomes">Outcomes</a><a href="#entries">Log entries</a><a href="#notes">Notes and definitions</a>
+  </nav>
+</div></header>
+
+<div class="controls"><div class="wrap">
+  <div class="ctl-row">
+    <div class="seg" id="period" role="group" aria-label="Period"></div>
+    <label class="sel">Area <select id="fArea"></select></label>
+    <label class="sel">Offense group <select id="fGroup"></select></label>
+    <button type="button" class="link" id="reset">Reset</button>
+  </div>
+  <p class="range" id="range"></p>
+</div></div>
+
+<main class="wrap" id="main">
+  <div class="status" id="load">Loading the incident log…</div>
+</main>
+
+<footer><div class="wrap">An independent summary of public records. Not published or endorsed by the University of Michigan or its Division of Public Safety and Security. Figures may differ from official reports and from the university's Clery Act statistics. Source: <a href="https://dpss.umich.edu/">DPSS</a> Daily Crime and Fire Log.</div></footer>
+<div id="tip" role="tooltip"></div>
+
+<template id="body">
+  <section class="card" id="glance">
+    <h2>At a glance</h2>
+    <div class="hero" id="hero"></div>
+    <div class="tiles" id="tiles" role="group" aria-label="Incidents by campus area. Select an area to filter the page."></div>
+    <p class="note" id="tilenote"></p>
+  </section>
+
+  <section class="card" id="offenses">
+    <h2>Offenses</h2>
+    <p class="sub">DPSS offense descriptions sorted into seven groups. The DPSS wording is shown under each offense. Bar length is the count for this period; bar color is the change from the same period last year.</p>
+    <div class="legend-row" id="offLegend"></div>
+    <div class="scroll"><table class="data" id="offTab"></table></div>
+  </section>
+
+  <section class="card" id="time">
+    <h2>Over time</h2>
+    <h3 id="trendTitle" style="margin-top:10px">Incidents per day</h3>
+    <div class="legend-row" id="trendLegend"></div>
+    <div class="chart" id="trend"><svg role="img" aria-label="Incidents over the selected period"></svg></div>
+    <div class="two">
+      <div>
+        <h3>Incidents per month since January 2025</h3>
+        <p class="sub" style="margin-bottom:6px" id="monthSub">Darker bars fall in the selected period. Uses the area and offense group filters.</p>
+        <div class="chart" id="monthly"><svg role="img" aria-label="Incidents per month"></svg></div>
+        <details class="table-view"><summary>Show as a table</summary><table class="data" id="monthTab"></table></details>
+      </div>
+      <div>
+        <h3>Day of week and hour</h3>
+        <p class="sub" style="margin-bottom:6px">Selected period. The hour is when DPSS logged the call, not necessarily when the incident happened.</p>
+        <div class="chart" id="heat"><svg role="img" aria-label="Incidents by day of week and hour"></svg></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="where">
+    <h2>Map</h2>
+    <p class="sub">Each circle is a reported location, sized by the number of incidents in the selected period. Roadway incidents are drawn on the road segments at the reported intersection or block. Select a circle to read its entries.</p>
+    <div class="zoom" id="zoom" role="group" aria-label="Zoom the map to an area"></div>
+    <div class="mapgrid">
+      <div id="map"><canvas id="cv" aria-label="Map of incident locations on the Ann Arbor road network"></canvas><div id="alabels"></div><div class="mapnote">Roads: Michigan Geographic Framework · drag to pan, scroll to zoom</div></div>
+      <aside id="side" aria-live="polite"></aside>
+    </div>
+    <div class="maplegend">
+      <span><span class="dot" style="background:var(--s0)"></span>Building or grounds</span>
+      <span><span class="dot" style="background:var(--s1)"></span>Parking or parked vehicle</span>
+      <span><span class="seg-key"></span>Roadway</span>
+      <span><span class="ring"></span>Open space</span>
+      <span class="muted">Circle area = incidents at that location</span>
+    </div>
+    <h3>By setting</h3>
+    <div class="scroll"><table class="data" id="setTab"></table></div>
+  </section>
+
+  <section class="card" id="outcomes">
+    <h2>Outcomes</h2>
+    <p class="sub">The most significant result recorded for each entry, from the disposition field and the narrative.</p>
+    <div class="scroll"><table class="data" id="outTab"></table></div>
+  </section>
+
+  <section class="card" id="entries">
+    <h2>Log entries</h2>
+    <div class="entries-head">
+      <p class="sub" id="entSub" style="margin:0"></p>
+      <input type="search" id="q" placeholder="Search offense, location or narrative" aria-label="Search log entries">
+    </div>
+    <div id="entList"></div>
+    <div class="more">
+      <button type="button" class="btn" id="moreBtn">Show 50 more</button>
+      <button type="button" class="btn" id="dlBtn">Download these entries (CSV)</button>
+      <a href="data/dpss_incidents.csv" download>Full dataset since January 2025 (CSV)</a>
+    </div>
+  </section>
+
+  <section class="card methods" id="notes">
+    <h2>Notes and definitions</h2>
+    <div id="notesBody"></div>
+  </section>
+</template>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => n.toLocaleString('en-US');
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const DOWL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+// dates are handled as 'YYYY-MM-DD' strings and whole-day numbers (UTC, no DST)
+const dn = s => Date.UTC(+s.slice(0,4), +s.slice(5,7)-1, +s.slice(8,10)) / 864e5;
+const ds = n => new Date(n * 864e5).toISOString().slice(0,10);
+const yShift = (s, k) => { const m = s.slice(5,7); let d = s.slice(8,10); if (m === '02' && d === '29') d = '28'; return `${+s.slice(0,4)+k}-${m}-${d}`; };
+const fd = (s, yr = true) => `${MON[+s.slice(5,7)-1]} ${+s.slice(8,10)}${yr ? ', ' + s.slice(0,4) : ''}`;
+const fr = (s, e) => s.slice(0,4) === e.slice(0,4) ? `${fd(s,false)} – ${fd(e)}` : `${fd(s)} – ${fd(e)}`;
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const tip = $('#tip');
+const showTip = (e, h) => { tip.innerHTML = h; tip.style.opacity = 1; const w = tip.offsetWidth, hh = tip.offsetHeight;
+  tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, e.clientX + 14)) + 'px';
+  tip.style.top = (e.clientY + 14 + hh > innerHeight ? e.clientY - hh - 10 : e.clientY + 14) + 'px'; };
+const hideTip = () => tip.style.opacity = 0;
+document.addEventListener('pointermove', e => { const t = e.target.closest && e.target.closest('[data-t]'); if (t) showTip(e, t.dataset.t); else if (!e.target.closest || !e.target.closest('#cv')) hideTip(); });
+
+Promise.all([fetch('data/incidents.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+             fetch('data/roads.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })])
+  .then(([D, R]) => init(D, R))
+  .catch(err => { $('#load').className = 'status error'; $('#load').textContent = 'The data could not be loaded. Reload the page to try again.'; $('#stamp').textContent = ''; console.error(err); });
+
+function init(D, R) {
+  $('#main').innerHTML = ''; $('#main').appendChild($('#body').content.cloneNode(true));
+  const { meta, groups, settings, areas, outcomes, offenses, locations } = D;
+  const I = D.incidents.map(a => { const day = a[1].slice(0,10), n = dn(day);
+    return { id: a[0], t: a[1], day, dn: n, dow: (n + 3) % 7, h: +a[1].slice(11,13), o: a[2], g: offenses[a[2]][1], s: a[3], a: a[4], out: a[5], l: a[6], n: a[7] }; });
+  const TH = meta.data_through, START = meta.data_start, thY = +TH.slice(0,4), thDn = dn(TH);
+  const MAPPABLE = areas.filter(a => a !== 'Location not mapped');
+
+  // ---------- stamp ----------
+  const gen = new Date(meta.generated);
+  const thDate = new Date(TH + 'T12:00');
+  const ageDays = Math.floor((Date.now() - thDate.getTime()) / 864e5);
+  $('#stamp').innerHTML = `Data through <b>${DOWL[(thDn + 3) % 7]}, ${MONL[+TH.slice(5,7)-1]} ${+TH.slice(8,10)}, ${TH.slice(0,4)}</b> · Page updated ${gen.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Detroit' })} ET`
+    + (ageDays > 3 ? `<span class="stale">No new data for ${ageDays} days</span>` : '');
+
+  // ---------- periods & filters ----------
+  const PERIODS = [['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['ytd', 'Year to date']];
+  for (let y = thY - 1; y >= +START.slice(0,4); y--) PERIODS.push(['y' + y, String(y)]);
+  const F = { p: '30d', a: -1, g: -1, loc: null, q: '', shown: 50 };
+  const h0 = new URLSearchParams(location.hash.slice(1));
+  if (PERIODS.some(p => p[0] === h0.get('period'))) F.p = h0.get('period');
+  if (h0.has('area') && areas.indexOf(h0.get('area')) >= 0) F.a = areas.indexOf(h0.get('area'));
+  if (h0.has('group') && groups.indexOf(h0.get('group')) >= 0) F.g = groups.indexOf(h0.get('group'));
+  function per(k) {
+    let s, e;
+    if (k === '30d') { s = ds(thDn - 29); e = TH; }
+    else if (k === '90d') { s = ds(thDn - 89); e = TH; }
+    else if (k === 'ytd') { s = thY + '-01-01'; e = TH; }
+    else { const y = k.slice(1); s = y + '-01-01'; e = y + '-12-31'; }
+    if (s < START) s = START;
+    const ps = yShift(s, -1), pe = yShift(e, -1);
+    return { s, e, ps, pe, has: ps >= START, days: dn(e) - dn(s) + 1 };
+  }
+  $('#period').innerHTML = PERIODS.map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join('');
+  $('#fArea').innerHTML = '<option value="-1">All areas</option>' + areas.map((a, i) => `<option value="${i}">${esc(a)}</option>`).join('');
+  $('#fGroup').innerHTML = '<option value="-1">All offense groups</option>' + groups.map((g, i) => `<option value="${i}">${esc(g)}</option>`).join('');
+  $('#period').onclick = e => { const b = e.target.closest('button'); if (!b) return; F.p = b.dataset.k; update(); };
+  $('#fArea').onchange = e => { F.a = +e.target.value; update(true); };
+  $('#fGroup').onchange = e => { F.g = +e.target.value; update(); };
+  $('#reset').onclick = () => { Object.assign(F, { p: '30d', a: -1, g: -1, q: '' }); $('#q').value = ''; update(true); };
+
+  const inP = (x, s, e) => x.day >= s && x.day <= e;
+  const passA = x => F.a < 0 || x.a === F.a, passG = x => F.g < 0 || x.g === F.g;
+  const cnt = (arr, f, k) => { const c = Array(k).fill(0); for (const x of arr) c[f(x)]++; return c; };
+  const pctTxt = (c, p) => p ? ((c - p) / p * 100 >= 0 ? '+' : '−') + Math.abs(Math.round((c - p) / p * 100)) + '%' : (c ? 'new' : '');
+  const deltaHTML = (c, p) => { const d = c - p; const cls = d > 0 ? 'up' : d < 0 ? 'dn' : 'eq';
+    return `<span class="delta">${d ? `<span class="tri ${cls}" aria-hidden="true"></span>` : ''}${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d))}${d && pctTxt(c, p) ? ` (${pctTxt(c, p)})` : ''}</span>`; };
+  const changeLabel = (c, p) => { const d = c - p; return d === 0 ? 'no change' : `${d > 0 ? 'up' : 'down'} ${fmt(Math.abs(d))}${p ? ` (${Math.abs(Math.round(d / p * 100))}%)` : ''}`; };
+
+  let P, cur, prev, curAll, prevAll;
+  function update(zoomToArea) {
+    P = per(F.p); F.loc = null; F.shown = 50;
+    curAll = I.filter(x => inP(x, P.s, P.e)); prevAll = P.has ? I.filter(x => inP(x, P.ps, P.pe)) : [];
+    cur = curAll.filter(x => passA(x) && passG(x)); prev = prevAll.filter(x => passA(x) && passG(x));
+    document.querySelectorAll('#period button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === F.p));
+    $('#fArea').value = F.a; $('#fGroup').value = F.g;
+    const filt = [F.a >= 0 ? areas[F.a] : '', F.g >= 0 ? groups[F.g] : ''].filter(Boolean);
+    $('#range').innerHTML = `<b>${fr(P.s, P.e)}</b> (${fmt(P.days)} days)` + (P.has ? ` compared with <b>${fr(P.ps, P.pe)}</b>` : ' · no comparison: the data begins January 1, 2025')
+      + (filt.length ? ` · ${esc(filt.join(' · '))}` : '');
+    const hp = new URLSearchParams(); if (F.p !== '30d') hp.set('period', F.p); if (F.a >= 0) hp.set('area', areas[F.a]); if (F.g >= 0) hp.set('group', groups[F.g]);
+    history.replaceState(null, '', hp.toString() ? '#' + hp.toString() : location.pathname + location.search);
+    glance(); offTable(); trend(); monthly(); heat(); mapDraw(); side(); setTable(); outTable(); entries();
+    if (zoomToArea) zoomArea(F.a >= 0 ? areas[F.a] : null, true);
+  }
+
+  // ---------- At a glance ----------
+  function glance() {
+    const c = cur.length, p = prev.length;
+    const lab = F.a >= 0 || F.g >= 0 ? 'incidents matching the filters' : 'incidents logged';
+    $('#hero').innerHTML = `<div class="figure"><div class="value">${fmt(c)}</div><div class="label">${lab}, ${fr(P.s, P.e)}</div></div>`
+      + `<div class="compare">${(c / P.days).toFixed(1)} per day`
+      + (P.has ? `<br>Same period last year: <b>${fmt(p)}</b> · Change: <b>${deltaHTML(c, p)}</b>` : `<br><span class="muted">No comparison available for this period.</span>`) + '</div>';
+    const ca = cnt(curAll.filter(passG), x => x.a, areas.length), pa = cnt(prevAll.filter(passG), x => x.a, areas.length);
+    const yl = P.s.slice(0,4) === P.e.slice(0,4) ? [P.e.slice(0,4), P.pe.slice(0,4)] : ['This period', 'Last year'];
+    $('#tiles').innerHTML = MAPPABLE.map(a => { const i = areas.indexOf(a);
+      return `<button type="button" class="tile" data-a="${i}" aria-pressed="${F.a === i}"><div class="nm">${esc(a)}</div>`
+        + `<div class="pair"><div><div class="k">${yl[0]}</div><div class="v">${fmt(ca[i])}</div></div>`
+        + (P.has ? `<div><div class="k">${yl[1]}</div><div class="v prev">${fmt(pa[i])}</div></div>` : '') + '</div>'
+        + `<div class="chg">${P.has ? 'Change ' + deltaHTML(ca[i], pa[i]) : '<span class="muted">No comparison</span>'}</div></button>`; }).join('');
+    $('#tiles').onclick = e => { const b = e.target.closest('.tile'); if (!b) return; const i = +b.dataset.a; F.a = F.a === i ? -1 : i; update(true); };
+    const un = areas.indexOf('Location not mapped');
+    $('#tilenote').textContent = `Select an area to filter the page. Campus areas are approximate boundaries drawn for this summary, not official ones.`
+      + (ca[un] ? ` ${fmt(ca[un])} incident${ca[un] > 1 ? 's' : ''} in this period could not be mapped and ${ca[un] > 1 ? 'are' : 'is'} counted only in the totals.` : '');
+  }
+
+  // ---------- Offenses ----------
+  const DIV = ['--dn3', '--dn2', '--dn1', '--mid', '--up1', '--up2', '--up3'];
+  function offTable() {
+    const co = cnt(cur, x => x.o, offenses.length), po = cnt(prev, x => x.o, offenses.length);
+    const cg = cnt(cur, x => x.g, groups.length), pg = cnt(prev, x => x.g, groups.length);
+    const rows = offenses.map((o, i) => ({ i, o, c: co[i], p: po[i] })).filter(r => (F.g < 0 || r.o[1] === F.g) && (r.c || r.p));
+    const maxC = Math.max(1, ...rows.map(r => r.c)), maxD = Math.max(1, ...rows.map(r => Math.abs(r.c - r.p)));
+    const col = r => { if (!P.has) return 'var(--neutral)'; const d = r.c - r.p; if (!d) return `var(--mid)`;
+      const k = Math.min(3, Math.ceil(3 * Math.abs(d) / maxD)); return `var(${DIV[3 + Math.sign(d) * k]})`; };
+    $('#offLegend').innerHTML = P.has
+      ? `<span>Change from last year:</span><span>fewer<span class="ramp">${DIV.slice(0,3).map(v => `<i style="background:var(${v})"></i>`).join('')}</span></span><span><span class="ramp"><i style="background:var(--mid)"></i></span>no change</span><span><span class="ramp">${DIV.slice(4).map(v => `<i style="background:var(${v})"></i>`).join('')}</span>more</span><span class="muted">Darker = larger change (up to ${fmt(maxD)})</span>`
+      : `<span class="muted">No comparison available for this period, so bars show counts only.</span>`;
+    const head = `<thead><tr><th>Offense</th><th class="n">This period</th>${P.has ? '<th class="n">Last year</th><th class="n">Change</th>' : ''}<th>Count this period</th></tr></thead>`;
+    let body = '';
+    groups.forEach((g, gi) => { if (F.g >= 0 && gi !== F.g) return; const rs = rows.filter(r => r.o[1] === gi); if (!rs.length && !cg[gi] && !pg[gi]) return;
+      body += `<tr class="grp"><td>${esc(g)}</td><td class="n">${fmt(cg[gi])}</td>${P.has ? `<td class="n">${fmt(pg[gi])}</td><td class="n">${deltaHTML(cg[gi], pg[gi])}</td>` : ''}<td></td></tr>`;
+      body += rs.sort((a, b) => b.c - a.c || b.p - a.p).map(r => `<tr><td class="ind">${esc(r.o[0])}<span class="raw">${esc(r.o[2])}</span></td><td class="n">${fmt(r.c)}</td>`
+        + (P.has ? `<td class="n">${fmt(r.p)}</td><td class="n">${deltaHTML(r.c, r.p)}</td>` : '')
+        + `<td class="barcell"><div class="hbar" style="width:${(100 * r.c / maxC).toFixed(1)}%;background:${col(r)}" data-t="${esc(r.o[0])}: ${fmt(r.c)}${P.has ? ` · last year ${fmt(r.p)} · ${changeLabel(r.c, r.p)}` : ''}"></div></td></tr>`).join('');
+    });
+    body += `<tr class="tot"><td>Total</td><td class="n">${fmt(cur.length)}</td>${P.has ? `<td class="n">${fmt(prev.length)}</td><td class="n">${deltaHTML(cur.length, prev.length)}</td>` : ''}<td></td></tr>`;
+    $('#offTab').innerHTML = head + '<tbody>' + body + '</tbody>';
+  }
+
+  // ---------- Over time ----------
+  const axisY = (svg, y, W, x0) => y.ticks(4).filter(t => Number.isInteger(t)).map(t => `<line x1="${x0}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="var(--rule)"/><text class="axis" x="${x0 - 6}" y="${y(t) + 4}" text-anchor="end" font-size="11.5" fill="var(--ink-3)">${fmt(t)}</text>`).join('');
+  function trend() {
+    const bin = P.days <= 120 ? 1 : 7, nb = Math.ceil(P.days / bin), sD = dn(P.s), psD = P.has ? dn(P.ps) : 0;
+    const c = Array(nb).fill(0), p = Array(nb).fill(0);
+    for (const x of cur) c[Math.floor((x.dn - sD) / bin)]++;
+    if (P.has) for (const x of prev) { const b = Math.floor((x.dn - psD) / bin); if (b >= 0 && b < nb) p[b]++; }
+    $('#trendTitle').textContent = bin === 1 ? 'Incidents per day' : 'Incidents per week';
+    $('#trendLegend').innerHTML = `<span><span class="swatch" style="background:var(--bar)"></span>${fr(P.s, P.e)}</span>` + (P.has ? `<span><span class="line-key" style="background:var(--prior)"></span>Same ${bin === 1 ? 'days' : 'weeks'} last year</span>` : '');
+    const svg = $('#trend svg'), W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
+    const x0 = 34, b0 = H - 22, y = d3.scaleLinear().domain([0, Math.max(4, ...c, ...(P.has ? p : []))]).nice().range([b0, 8]);
+    const bw = (W - x0) / nb, w = Math.max(1, Math.min(24, bw - 2));
+    const lbl = i => { const a = ds(sD + i * bin), e = ds(Math.min(dn(P.e), sD + i * bin + bin - 1)); return bin === 1 ? `${DOW[(dn(a) + 3) % 7]} ${fd(a)}` : `Week of ${fr(a, e)}`; };
+    const plbl = i => { const a = ds(psD + i * bin), e = ds(Math.min(dn(P.pe), psD + i * bin + bin - 1)); return bin === 1 ? fd(a) : fr(a, e); };
+    let h = axisY(svg, y, W, x0);
+    h += c.map((v, i) => { const cx = x0 + (i + .5) * bw, top = y(v), ht = b0 - top;
+      return (v ? `<path d="M${cx - w / 2},${b0}V${top + Math.min(4, ht)}q0,-${Math.min(4, ht)} ${Math.min(4, w / 2)},-${Math.min(4, ht)}H${cx + w / 2 - Math.min(4, w / 2)}q${Math.min(4, w / 2)},0 ${Math.min(4, w / 2)},${Math.min(4, ht)}V${b0}Z" fill="var(--bar)"/>` : ''); }).join('');
+    if (P.has) h += `<path d="${p.map((v, i) => (i ? 'L' : 'M') + (x0 + (i + .5) * bw).toFixed(1) + ',' + y(v).toFixed(1)).join('')}" fill="none" stroke="var(--prior)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    h += `<line x1="${x0}" x2="${W}" y1="${b0}" y2="${b0}" stroke="var(--ink-3)"/>`;
+    const step = Math.ceil(nb / Math.max(2, Math.floor((W - x0) / 80)));
+    for (let i = 0; i < nb; i += step) { const a = ds(sD + i * bin); h += `<text x="${x0 + (i + .5) * bw}" y="${H - 5}" text-anchor="middle" font-size="11.5" fill="var(--ink-3)">${fd(a, false)}</text>`; }
+    h += c.map((v, i) => `<rect x="${x0 + i * bw}" y="0" width="${bw}" height="${b0}" fill="transparent" data-t="<b>${lbl(i)}</b><br>${fmt(v)} incident${v === 1 ? '' : 's'}${P.has ? `<br>Last year (${plbl(i)}): ${fmt(p[i])}` : ''}"/>`).join('');
+    svg.innerHTML = h;
+  }
+  function monthly() {
+    const base = I.filter(x => passA(x) && passG(x));
+    const months = []; for (let y = +START.slice(0,4); y <= thY; y++) for (let m = 0; m < 12; m++) { const k = `${y}-${String(m + 1).padStart(2, '0')}`; if (k + '-01' <= TH) months.push(k); }
+    const c = months.map(() => 0), idx = new Map(months.map((m, i) => [m, i]));
+    for (const x of base) { const i = idx.get(x.day.slice(0,7)); if (i != null) c[i]++; }
+    const sel = months.map(m => m + '-31' >= P.s && m + '-01' <= P.e);
+    const partial = TH.slice(0,7), endOfMonth = ds(dn(ds(Date.UTC(+TH.slice(0,4), +TH.slice(5,7), 1) / 864e5)) - 1);
+    const isPartial = TH !== endOfMonth;
+    $('#monthSub').textContent = 'Darker bars fall in the selected period. Uses the area and offense group filters.' + (isPartial ? ` The last month is partial (through ${fd(TH, false)}).` : '');
+    const svg = $('#monthly svg'), W = svg.clientWidth, H = svg.clientHeight;
+    const name = m => `${MONL[+m.slice(5,7) - 1]} ${m.slice(0,4)}`;
+    $('#monthTab').innerHTML = '<thead><tr><th>Month</th><th class="n">Incidents</th></tr></thead><tbody>' + months.map((m, i) => `<tr><td>${name(m)}${isPartial && m === partial ? ` (through ${fd(TH, false)})` : ''}</td><td class="n">${fmt(c[i])}</td></tr>`).reverse().join('') + '</tbody>';
+    if (!W) return;
+    const x0 = 34, b0 = H - 22, y = d3.scaleLinear().domain([0, Math.max(4, ...c)]).nice().range([b0, 8]);
+    const bw = (W - x0) / months.length, w = Math.max(2, Math.min(24, bw - 2));
+    let h = axisY(svg, y, W, x0);
+    h += c.map((v, i) => { const cx = x0 + (i + .5) * bw, top = y(v), ht = b0 - top, r = Math.min(4, ht, w / 2);
+      const op = sel[i] ? 1 : .38;
+      return v ? `<path d="M${cx - w / 2},${b0}V${top + r}q0,-${r} ${r},-${r}H${cx + w / 2 - r}q${r},0 ${r},${r}V${b0}Z" fill="var(--bar)" opacity="${op}"/>` : ''; }).join('');
+    h += `<line x1="${x0}" x2="${W}" y1="${b0}" y2="${b0}" stroke="var(--ink-3)"/>`;
+    months.forEach((m, i) => { if (m.slice(5,7) === '01' || (months.length <= 14 && +m.slice(5,7) % 3 === 1) || i === months.length - 1 && months.length < 24)
+      h += `<text x="${x0 + (i + .5) * bw}" y="${H - 5}" text-anchor="middle" font-size="11.5" fill="var(--ink-3)">${m.slice(5,7) === '01' ? 'Jan ' + m.slice(0,4) : MON[+m.slice(5,7) - 1]}</text>`; });
+    h += c.map((v, i) => `<rect x="${x0 + i * bw}" y="0" width="${bw}" height="${b0}" fill="transparent" data-t="<b>${name(months[i])}</b>${isPartial && months[i] === partial ? ` (through ${fd(TH, false)})` : ''}<br>${fmt(v)} incidents"/>`).join('');
+    svg.innerHTML = h;
+  }
+  const HEAT = ['#eef4fc', '#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'];
+  function heat() {
+    const hm = Array.from({ length: 7 }, () => Array(24).fill(0)); for (const x of cur) hm[x.dow][x.h]++;
+    const mx = Math.max(1, ...hm.flat());
+    const svg = $('#heat svg'), W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
+    const lw = 34, cw = (W - lw) / 24, ch = (H - 20) / 7;
+    svg.innerHTML = hm.map((row, d) => `<text x="0" y="${d * ch + ch / 2 + 4}" font-size="11.5" fill="var(--ink-3)">${DOW[d]}</text>` + row.map((v, h) =>
+      `<rect x="${lw + h * cw + 1}" y="${d * ch + 1}" width="${Math.max(1, cw - 2)}" height="${ch - 2}" rx="2" fill="${v ? HEAT[Math.min(7, 1 + Math.floor(7 * v / (mx + 1)))] : HEAT[0]}" data-t="${DOWL[d]}, ${h % 12 || 12}${h < 12 ? 'am' : 'pm'}–${(h + 1) % 12 || 12}${h + 1 < 12 || h === 23 ? 'am' : 'pm'}: ${fmt(v)} incident${v === 1 ? '' : 's'}"/>`).join('')).join('')
+      + [0, 6, 12, 18].map(h => `<text x="${lw + h * cw + cw / 2}" y="${H - 4}" font-size="11.5" text-anchor="middle" fill="var(--ink-3)">${h === 0 ? '12am' : h === 12 ? '12pm' : h < 12 ? h + 'am' : (h - 12) + 'pm'}</text>`).join('');
+  }
+
+  // ---------- Map ----------
+  const wrapEl = $('#map'), cv = $('#cv'), ctx = cv.getContext('2d');
+  const proj = d3.geoMercator(), EXT = { type: 'MultiPoint', coordinates: [[-83.765, 42.25], [-83.675, 42.312]] };
+  let W = 0, H = 0, T = d3.zoomIdentity, marks = [];
+  const roads = R.map(([cls, name, c]) => ({ cls, name, c }));
+  const SC = ['--s0', '--s1', '--s2', '--s3'];
+  const AL = { 'Central Campus': [-83.7405, 42.2765, 4], 'Medical Campus': [-83.7265, 42.2855, 4.5], 'North Campus': [-83.7155, 42.2985, 3.2], 'Athletic Campus': [-83.7445, 42.2635, 4] };
+  const zoom = d3.zoom().scaleExtent([1, 14]).on('zoom', e => { T = e.transform; mapDraw(); });
+  function layout() {
+    W = wrapEl.clientWidth; H = wrapEl.clientHeight; const dpr = devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    proj.fitExtent([[16, 16], [W - 16, H - 16]], EXT);
+    roads.forEach(r => r.p = r.c.map(q => proj(q)));
+    locations.forEach(L => { L.p = proj([L[1], L[0]]); L.sp = (L[4] || []).map(ln => ln.map(q => proj(q))); });
+    zoom.translateExtent([[-W, -H], [2 * W, 2 * H]]);
+  }
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function zoomArea(a, animate) {
+    if (!W) return; const sel = d3.select(cv).transition().duration(animate && !reduced() ? 500 : 0);
+    if (!a || !AL[a]) return sel.call(zoom.transform, d3.zoomIdentity);
+    const [lo, la, k] = AL[a], p = proj([lo, la]); sel.call(zoom.transform, d3.zoomIdentity.translate(W / 2 - k * p[0], H / 2 - k * p[1]).scale(k));
+  }
+  $('#zoom').innerHTML = ['All of Ann Arbor', ...Object.keys(AL)].map(z => `<button type="button" data-z="${z}">${z}</button>`).join('');
+  $('#zoom').onclick = e => { const b = e.target.closest('button'); if (b) zoomArea(b.dataset.z, true); };
+  function mapDraw() {
+    if (!W || !cur) return;
+    ctx.clearRect(0, 0, W, H); const k = T.k;
+    ctx.save(); ctx.translate(T.x, T.y); ctx.scale(k, k); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const rc = [null, css('--road1'), css('--road2'), css('--road2'), css('--road')], rw = [0, 2.4, 1.6, 1.1, .7];
+    for (const cls of [4, 3, 2, 1]) { ctx.strokeStyle = rc[cls]; ctx.lineWidth = rw[cls] / Math.sqrt(k) * Math.min(1.6, Math.sqrt(k)); ctx.beginPath();
+      for (const r of roads) { if (r.cls !== cls) continue; r.p.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); } ctx.stroke(); }
+    const agg = new Map(), segc = new Map();
+    for (const x of cur) { if (x.l < 0) continue; if (x.s === 2) segc.set(x.l, (segc.get(x.l) || 0) + 1);
+      const key = x.l + '|' + x.s; if (!agg.has(key)) agg.set(key, { l: x.l, s: x.s, n: 0 }); agg.get(key).n++; }
+    ctx.strokeStyle = css('--s2');
+    for (const [l, n] of segc) { ctx.lineWidth = (3 + Math.min(5, 1.5 * Math.sqrt(n))) / Math.min(k, Math.max(1, k / 2.2)); ctx.beginPath();
+      (locations[l].sp || []).forEach(ln => ln.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.stroke(); }
+    ctx.restore();
+    const big = Math.max(1, P.days / 30) ** .5; // keep circle sizes comparable across period lengths
+    marks = [...agg.values()].map(a => { const p = locations[a.l].p;
+      return { ...a, x: T.applyX(p[0]), y: T.applyY(p[1]), r: 2.5 + Math.sqrt(a.n) * (a.s === 2 ? 1.6 : 2.6) / big * Math.min(1.5, Math.sqrt(k) / 1.2 + .3) }; }).sort((a, b) => b.r - a.r);
+    for (const m of marks) { if (m.x < -40 || m.y < -40 || m.x > W + 40 || m.y > H + 40) continue;
+      ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 7); const col = css(SC[m.s]);
+      if (m.s === 3) { ctx.lineWidth = 2.5; ctx.strokeStyle = col; ctx.stroke(); }
+      else { ctx.globalAlpha = m.s === 2 ? .95 : .8; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.stroke(); }
+      if (F.loc === m.l) { ctx.beginPath(); ctx.arc(m.x, m.y, m.r + 3, 0, 7); ctx.lineWidth = 2; ctx.strokeStyle = css('--ink'); ctx.stroke(); } }
+    if (k >= 2.2) { ctx.font = '11px Arial, sans-serif'; ctx.fillStyle = css('--ink-3'); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; const used = [], seen = new Set();
+      for (const r of roads) { if (r.cls > 3 || !r.name || seen.has(r.name)) continue; const a = r.p[0], b = r.p[r.p.length - 1];
+        const x1 = T.applyX(a[0]), y1 = T.applyY(a[1]), x2 = T.applyX(b[0]), y2 = T.applyY(b[1]); const len = Math.hypot(x2 - x1, y2 - y1), tw = ctx.measureText(r.name).width;
+        if (len < tw + 20) continue; const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2; if (cx < 20 || cy < 20 || cx > W - 20 || cy > H - 20) continue;
+        if (used.some(u => Math.hypot(u[0] - cx, u[1] - cy) < 120)) continue;
+        let ang = Math.atan2(y2 - y1, x2 - x1); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.strokeText(r.name, -tw / 2, -4); ctx.fillText(r.name, -tw / 2, -4); ctx.restore(); used.push([cx, cy]); seen.add(r.name); } }
+    $('#alabels').innerHTML = Object.entries(AL).map(([n, a]) => { const p = proj([a[0], a[1]]); return `<div class="alabel" style="left:${T.applyX(p[0])}px;top:${T.applyY(p[1]) - (T.k > 2 ? 60 : 24)}px">${n}</div>`; }).join('');
+  }
+  d3.select(cv).call(zoom);
+  const hit = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let best = null;
+    for (const m of marks) { const d = Math.hypot(m.x - x, m.y - y); if (d <= Math.max(m.r, 7) + 2 && (!best || m.r < best.r)) best = m; } return best; };
+  cv.addEventListener('pointermove', e => { const m = hit(e); if (!m) return hideTip(); const L = locations[m.l]; const tot = marks.filter(q => q.l === m.l).reduce((s, q) => s + q.n, 0);
+    showTip(e, `<b>${esc(L[2])}</b><br>${fmt(tot)} incident${tot > 1 ? 's' : ''} in this period<br>${esc(settings[m.s])}: ${fmt(m.n)}`); });
+  cv.addEventListener('pointerleave', hideTip);
+  cv.addEventListener('click', e => { const m = hit(e); if (!m) return; F.loc = m.l; mapDraw(); side(); });
+  new ResizeObserver(() => { layout(); mapDraw(); }).observe(wrapEl);
+
+  const entryHTML = x => `<div class="inc"><div class="h"><span class="o">${esc(offenses[x.o][0])}</span><span class="num muted">${fd(x.day)}, ${x.t.slice(11)}</span></div>`
+    + `<p class="m">${x.l >= 0 ? esc(locations[x.l][2]) + ' · ' : ''}${esc(areas[x.a])} · ${esc(settings[x.s])} · ${esc(outcomes[x.out])}</p><p class="t">${esc(x.n)}</p></div>`;
+  function side() {
+    const el = $('#side');
+    if (F.loc != null) { const L = locations[F.loc]; const list = cur.filter(x => x.l === F.loc).sort((a, b) => a.t < b.t ? 1 : -1);
+      el.innerHTML = `<button class="link" type="button" id="back">← All locations</button><h3 style="margin-top:10px">${esc(L[2])}</h3><p class="muted" style="font-size:12.5px">${esc(L[3])} · ${fmt(list.length)} incident${list.length > 1 ? 's' : ''} in this period</p>` + list.slice(0, 200).map(entryHTML).join('');
+      $('#back').onclick = () => { F.loc = null; mapDraw(); side(); }; return; }
+    const byL = new Map(); cur.forEach(x => { if (x.l >= 0) byL.set(x.l, (byL.get(x.l) || 0) + 1); });
+    const top = [...byL].sort((a, b) => b[1] - a[1]).slice(0, 15);
+    el.innerHTML = `<h3>Most frequent locations</h3><p class="muted" style="font-size:12.5px">${fmt(cur.filter(x => x.l >= 0).length)} mapped incidents at ${fmt(byL.size)} locations. Select one to read its entries.</p>`
+      + (top.length ? top.map(([l, n]) => `<div class="row"><button type="button" data-l="${l}">${esc(locations[l][2])}</button><span class="num">${fmt(n)}</span></div>`).join('') : '<p class="muted">No mapped incidents match.</p>');
+    el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { F.loc = +b.dataset.l; const p = locations[F.loc].p, k = Math.max(T.k, 4);
+      d3.select(cv).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - k * p[0], H / 2 - k * p[1]).scale(k)); side(); });
+  }
+
+  // ---------- Setting & outcome tables ----------
+  function compTable(el, labels, c, p, sortByCount) {
+    const rows = labels.map((l, i) => ({ l, c: c[i], p: p[i] })); if (sortByCount) rows.sort((a, b) => b.c - a.c || b.p - a.p);
+    const tot = c.reduce((a, b) => a + b, 0), mx = Math.max(1, ...c);
+    el.innerHTML = `<thead><tr><th></th><th class="n">This period</th><th class="n">Share</th>${P.has ? '<th class="n">Last year</th><th class="n">Change</th>' : ''}<th>Count this period</th></tr></thead><tbody>`
+      + rows.map(r => `<tr><td>${esc(r.l)}</td><td class="n">${fmt(r.c)}</td><td class="n">${tot ? Math.round(100 * r.c / tot) : 0}%</td>${P.has ? `<td class="n">${fmt(r.p)}</td><td class="n">${deltaHTML(r.c, r.p)}</td>` : ''}<td class="barcell"><div class="hbar" style="width:${(100 * r.c / mx).toFixed(1)}%;background:var(--bar)" data-t="${esc(r.l)}: ${fmt(r.c)}"></div></td></tr>`).join('')
+      + `<tr class="tot"><td>Total</td><td class="n">${fmt(tot)}</td><td class="n">100%</td>${P.has ? `<td class="n">${fmt(p.reduce((a, b) => a + b, 0))}</td><td class="n">${deltaHTML(tot, p.reduce((a, b) => a + b, 0))}</td>` : ''}<td></td></tr></tbody>`;
+  }
+  const setTable = () => compTable($('#setTab'), settings, cnt(cur, x => x.s, settings.length), cnt(prev, x => x.s, settings.length));
+  const outTable = () => compTable($('#outTab'), outcomes, cnt(cur, x => x.out, outcomes.length), cnt(prev, x => x.out, outcomes.length), true);
+
+  // ---------- Entries ----------
+  let entSel = [];
+  function entries() {
+    const q = F.q.toLowerCase();
+    entSel = cur.filter(x => !q || (offenses[x.o][0] + ' ' + offenses[x.o][2] + ' ' + (x.l >= 0 ? locations[x.l][2] + ' ' + locations[x.l][3] : '') + ' ' + x.n).toLowerCase().includes(q)).sort((a, b) => a.t < b.t ? 1 : a.t > b.t ? -1 : 0);
+    $('#entSub').textContent = `${fmt(entSel.length)} entr${entSel.length === 1 ? 'y' : 'ies'}, newest first${q ? ` matching “${F.q}”` : ''}.`;
+    $('#entList').innerHTML = entSel.slice(0, F.shown).map(entryHTML).join('') || '<p class="muted">No entries match.</p>';
+    $('#moreBtn').style.display = entSel.length > F.shown ? '' : 'none';
+  }
+  $('#q').oninput = e => { F.q = e.target.value.trim(); F.shown = 50; entries(); };
+  $('#moreBtn').onclick = () => { F.shown += 50; entries(); };
+  $('#dlBtn').onclick = () => {
+    const qq = v => '"' + String(v).replace(/"/g, '""') + '"';
+    const rows = ['id,datetime,offense,dpss_description,offense_group,setting,area,outcome,location,latitude,longitude,narrative'].concat(entSel.map(x => {
+      const L = x.l >= 0 ? locations[x.l] : ['', '', ''];
+      return [x.id, x.t, qq(offenses[x.o][0]), qq(offenses[x.o][2]), qq(groups[x.g]), qq(settings[x.s]), qq(areas[x.a]), qq(outcomes[x.out]), qq(L[2]), L[0], L[1], qq(x.n)].join(','); }));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.join('\r\n')], { type: 'text/csv' }));
+    a.download = `dpss_incidents_${P.s}_to_${P.e}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  // ---------- Notes ----------
+  const gs = meta.geo_source || {};
+  const placed = (gs['Matched address'] || 0) + (gs['Matched location'] || 0), road = (gs['Road intersection'] || 0) + (gs['Road address range'] || 0);
+  const groupLists = groups.map((g, gi) => `<li><b>${esc(g)}</b>: ${offenses.filter(o => o[1] === gi).map(o => esc(o[2])).join('; ')}</li>`).join('');
+  $('#notesBody').innerHTML = `
+    <h3>Source and updates</h3>
+    <p>The University of Michigan Division of Public Safety and Security (DPSS) publishes a Daily Crime and Fire Log. This page uses every entry from January 1, 2025 through ${fd(TH)}, retrieved from the log's public JSON feed. It is rebuilt every morning. Each update re-reads the last 14 days, because DPSS revises dispositions and narratives after an entry is first posted, so recent counts can change.</p>
+    <h3>Cleaning</h3>
+    <ul>
+      <li>${fmt(meta.raw_rows)} entries were retrieved. ${fmt(meta.duplicates_removed)} that DPSS marked as duplicates of another call were removed, leaving ${fmt(meta.incidents)} incidents.</li>
+      <li>${fmt(gs['DPSS'] || 0)} entries carry DPSS coordinates. ${fmt(placed)} without coordinates were placed from other entries at the same address or facility, ${fmt(road)} were placed on the road network by intersection or address range, and ${fmt(meta.unmapped)} could not be mapped. Unmapped entries are still counted.</li>
+      <li>Text was decoded from HTML entities. Wording is otherwise as published.</li>
+      ${meta.uncategorized_descriptions && meta.uncategorized_descriptions.length ? `<li>DPSS descriptions not yet assigned to a group, counted under Other incidents: ${meta.uncategorized_descriptions.map(esc).join('; ')}.</li>` : ''}
+    </ul>
+    <h3>Periods and comparisons</h3>
+    <p>"Last 30 days" and "Last 90 days" end on the most recent day in the data, ${fd(TH)}. "Year to date" runs from January 1 to that day. Each period is compared with the same calendar dates one year earlier. No comparison is shown when that earlier period falls before January 1, 2025. Dates are when DPSS logged the call.</p>
+    <h3>Offense groups</h3>
+    <p>The groups are this summary's, not DPSS's or the FBI's.</p>
+    <details><summary>Which DPSS descriptions are in each group</summary><ul>${groupLists}</ul></details>
+    <h3>Settings</h3>
+    <ul>
+      <li><b>Roadway</b>: logged at an intersection or a street block with no named facility, traffic stops, and collisions involving moving vehicles such as buses. Drawn on the nearest road segment.</li>
+      <li><b>Parking or parked vehicle</b>: logged at a parking structure or lot, or describing a parked vehicle that was hit, damaged, stolen or broken into.</li>
+      <li><b>Open space</b>: the Diag, Nichols Arboretum, Regents Plaza, the Central Campus Transit Center and the Washtenaw pedestrian bridge.</li>
+      <li><b>Building or grounds</b>: everything else, including bicycle and scooter thefts reported at a building.</li>
+    </ul>
+    <h3>Campus areas</h3>
+    <p>Areas are approximate coordinate boundaries drawn for this summary, not official university boundaries. "Medical Campus" covers the University Hospital, Mott, Taubman, Frankel and Cancer Center complex. "Outside Ann Arbor" is mostly Michigan Medicine sites elsewhere in the region.</p>
+    <h3>Outcomes</h3>
+    <p>Disposition fields often list several entries. Each incident takes the most significant one, in this order: arrest, citation, trespass warning, ejected, verbal warning, referred, unfounded, cancelled, unable to locate, report or assistance. A narrative saying a person was taken into custody counts as an arrest. A narrative saying no offense occurred counts as unfounded.</p>
+    <h3>Limits</h3>
+    <p>Locations are as reported by DPSS and usually point to a building's address, not the spot where something happened. Counts reflect what was reported to and logged by DPSS. They are not crime rates, and they are not comparable with Ann Arbor Police Department figures or with the university's Clery Act statistics.</p>`;
+
+  new ResizeObserver(() => { if (P) { trend(); monthly(); heat(); } }).observe($('#time'));
+  layout();
+  update(F.a >= 0);
+}
+})();
+</script>
+</body>
+</html>
